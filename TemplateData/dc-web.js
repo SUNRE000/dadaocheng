@@ -116,13 +116,22 @@
   }
 
   // 搖手機（擲筊用）：加速度扣掉重力後超過門檻算一次，兩次之間至少隔 0.6 秒
-  var shakes = 0, lastShakeAt = 0, motionStarted = false;
+  // 力道：最近的搖晃強度（0～1，慢慢衰減），給畫面上的力道條；累積到門檻就算擲出一次
+  var shakes = 0, lastShakeAt = 0, motionStarted = false, level = 0, levelAt = 0, energy = 0;
   function onMotion(e) {
     var a = e.acceleration, g = e.accelerationIncludingGravity, m = 0;
     if (a && a.x !== null) m = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
     else if (g && g.x !== null) m = Math.abs(Math.sqrt(g.x * g.x + g.y * g.y + g.z * g.z) - 9.8);
     var now = Date.now();
-    if (m > 13 && now - lastShakeAt > 600) { shakes++; lastShakeAt = now; }
+    var dt = Math.min(0.2, (now - levelAt) / 1000); levelAt = now;
+    level = Math.max(m / 14, level - dt * 1.5);
+    // 有在搖就累積能量；用力搖約半秒、或一下猛甩就會擲出
+    energy = m > 4 ? energy + m * dt : Math.max(0, energy - dt * 6);
+    if ((m > 11 || energy > 6) && now - lastShakeAt > 700) { shakes++; lastShakeAt = now; energy = 0; }
+  }
+  function currentLevel() {
+    var dt = (Date.now() - levelAt) / 1000;
+    return Math.max(0, Math.min(1, level - dt * 1.5));
   }
   function startMotion() {
     if (motionStarted) return;
@@ -340,6 +349,7 @@
     orientation: function () { return ori; },
     download: download,
     shakeCount: function () { return shakes; },
+    motionLevel: currentLevel,
     askText: askText,
     textState: function () { return textState; },
     textResult: function () { return textValue; },
