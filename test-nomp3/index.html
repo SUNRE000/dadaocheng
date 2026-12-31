@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#1c120b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>稻埕少年</title>
+    <link rel="stylesheet" href="../TemplateData/style.css">
+  </head>
+  <body>
+    <div id="unity-container">
+      <canvas id="unity-canvas" tabindex="-1"></canvas>
+    </div>
+
+    <div id="dc-loading">
+      <img id="dc-logo" src="../TemplateData/img/logo.png" alt="稻埕少年">
+      <div id="dc-progress-wrap">
+        <div id="dc-progress-text">時光帳簿翻開中… 0%</div>
+        <div id="dc-progress"><div id="dc-progress-bar"></div></div>
+        <div id="dc-hint">建議使用 Wi-Fi，第一次載入需要一點時間</div>
+      </div>
+    </div>
+    <div id="dc-error"></div>
+    <div class="dc-side dc-side-left"><h2>稻埕少年</h2><p>阿振的百年交易簿</p><p>走進大稻埕迪化街，<br>用一本帳簿穿越百年商業史。</p></div>
+    <div class="dc-side dc-side-right"><h2>用手機玩更好</h2><p>這是實地遊玩的 AR 遊戲，<br>到迪化街用手機打開這個網址，<br>就能掃描招牌、定位地圖。</p></div>
+    <div id="dc-rotate"><div>請把手機轉成直向<br><small>稻埕少年只支援直向畫面</small></div></div>
+
+    <script>
+      // 測試：擋掉背景音樂 mp3，看當機是否跟音樂有關
+      (function () {
+        var of = window.fetch;
+        window.fetch = function (u, o) { if (String(u).indexOf('.mp3') >= 0) return Promise.resolve(new Response('', { status: 404 })); return of.apply(this, arguments); };
+        var oo = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function (m, u) { if (String(u).indexOf('.mp3') >= 0) arguments[1] = '../no-such-file.mp3'; return oo.apply(this, arguments); };
+      })();
+    </script>
+    <script src="../TemplateData/dc-web.js" charset="utf-8"></script>
+    <script>
+      var canvas = document.querySelector("#unity-canvas");
+      var loading = document.querySelector("#dc-loading");
+      var bar = document.querySelector("#dc-progress-bar");
+      var label = document.querySelector("#dc-progress-text");
+      var errorBox = document.querySelector("#dc-error");
+
+      function showError(msg) {
+        errorBox.textContent = msg;
+        errorBox.style.display = "block";
+      }
+
+      // 只顯示錯誤；警告寫到主控台
+      function unityShowBanner(msg, type) {
+        if (type === "error") showError(msg);
+        else console.warn(msg);
+      }
+
+      var buildUrl = "../Build";
+      // 【Cloudflare】.data 檔超過 25 MiB、放不上 Cloudflare Pages 時：
+      // 把 Build 資料夾裡的 .data 檔上傳到 Cloudflare R2，再把下面改成 R2 的公開網址（結尾不要加 /），例如
+      // var DATA_BASE_URL = "https://pub-xxxxxxxx.r2.dev";
+      var DATA_BASE_URL = "";
+      var loaderUrl = buildUrl + "/Web.loader.js";
+      var config = {
+        arguments: [],
+        dataUrl: (DATA_BASE_URL || buildUrl) + "/Web.data.unityweb",
+        frameworkUrl: buildUrl + "/Web.framework.js.unityweb",
+        codeUrl: buildUrl + "/Web.wasm.unityweb",
+        streamingAssetsUrl: "../StreamingAssets",
+        companyName: "Dadaocheng",
+        productName: "稻埕少年",
+        productVersion: "0.1.0",
+        showBanner: unityShowBanner,
+        // 高解析手機最多以 2 倍密度繪製，兼顧清晰與效能
+        devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
+      };
+
+      if (!window.isSecureContext) {
+        showError("目前不是 HTTPS 網址：鏡頭、定位與轉動手機環看都無法使用。請用 https:// 開頭的網址開啟。");
+      }
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          var p = Math.round(progress * 100);
+          bar.style.width = p + "%";
+          label.textContent = (p < 90 ? "時光帳簿翻開中… " : "準備進入大稻埕… ") + p + "%";
+        }).then(function (unityInstance) {
+          window.unityInstance = unityInstance;
+          loading.classList.add("dc-hide");
+          setTimeout(function () { loading.style.display = "none"; }, 700);
+          // 遊戲開始後，在背景預先下載招牌辨識元件
+          setTimeout(function () { if (window.DC) window.DC.preloadScanner(); }, 4000);
+        }).catch(function (message) {
+          showError("載入失敗：" + message);
+        });
+      };
+      script.onerror = function () { showError("找不到遊戲檔案（Build 資料夾）。請確認整個資料夾都已上傳。"); };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
