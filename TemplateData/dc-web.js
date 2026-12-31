@@ -62,6 +62,33 @@
   var needsPermission = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
   startOrientation();
 
+  // 背景音樂 mp3 等到玩家第一次點擊之後才下載：瀏覽器在點擊前不允許播放聲音，
+  // Unity 在這時候解碼、播放串流音樂，部分瀏覽器會無限遞迴而當機（Maximum call stack size exceeded）。
+  var gestured = false, waiters = [];
+  function isMusic(u) { return /\.mp3(\?|$)/i.test(String(u && u.url ? u.url : u)); }
+  function afterGesture(fn) { if (gestured) fn(); else waiters.push(fn); }
+  function markGesture() {
+    if (gestured) return;
+    gestured = true;
+    setTimeout(function () { var w = waiters; waiters = []; w.forEach(function (f) { try { f(); } catch (e) { console.warn(e); } }); }, 400);
+  }
+  ['touchend', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, markGesture, true); });
+  if (window.fetch) {
+    var origFetch = window.fetch;
+    window.fetch = function (input, init) {
+      var self = this, args = arguments;
+      if (!gestured && isMusic(input)) return new Promise(function (res, rej) { afterGesture(function () { origFetch.apply(self, args).then(res, rej); }); });
+      return origFetch.apply(this, arguments);
+    };
+  }
+  var origOpen = XMLHttpRequest.prototype.open, origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (m, u) { this.__dcMusic = isMusic(u); return origOpen.apply(this, arguments); };
+  XMLHttpRequest.prototype.send = function () {
+    var self = this, args = arguments;
+    if (this.__dcMusic && !gestured) { afterGesture(function () { origSend.apply(self, args); }); return; }
+    return origSend.apply(this, arguments);
+  };
+
   // 打字輸入（商號名稱）：用 HTML 輸入框，手機的中文輸入法才正常
   var textState = 2, textValue = '';
   function askText(current, maxLen) {
