@@ -62,6 +62,32 @@
   var needsPermission = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
   startOrientation();
 
+  // 打字輸入（商號名稱）：用 HTML 輸入框，手機的中文輸入法才正常
+  var textState = 2, textValue = '';
+  function askText(current, maxLen) {
+    textState = 0; textValue = '';
+    var wrap = document.createElement('div');
+    wrap.className = 'dc-ask';
+    wrap.innerHTML = '<div class="dc-ask-box"><div class="dc-ask-title">替你的商號取名</div>' +
+      '<input class="dc-ask-input" type="text" autocomplete="off">' +
+      '<div class="dc-ask-row"><button class="dc-ask-cancel" type="button">取消</button><button class="dc-ask-ok" type="button">確定</button></div></div>';
+    document.body.appendChild(wrap);
+    var input = wrap.querySelector('input');
+    input.maxLength = maxLen || 6;
+    input.value = current || '';
+    function close(ok) {
+      textValue = ok ? input.value.trim().slice(0, maxLen || 6) : '';
+      textState = ok && textValue ? 1 : 2;
+      wrap.remove();
+      var c = document.querySelector('#unity-canvas'); if (c) c.focus();
+    }
+    wrap.querySelector('.dc-ask-ok').addEventListener('click', function () { close(true); });
+    wrap.querySelector('.dc-ask-cancel').addEventListener('click', function () { close(false); });
+    input.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing) close(true); });
+    input.addEventListener('keyup', function (e) { e.stopPropagation(); });
+    setTimeout(function () { input.focus(); input.select(); }, 50);
+  }
+
   // 搖手機（擲筊用）：加速度扣掉重力後超過門檻算一次，兩次之間至少隔 0.6 秒
   var shakes = 0, lastShakeAt = 0, motionStarted = false;
   function onMotion(e) {
@@ -287,6 +313,9 @@
     orientation: function () { return ori; },
     download: download,
     shakeCount: function () { return shakes; },
+    askText: askText,
+    textState: function () { return textState; },
+    textResult: function () { return textValue; },
     preloadScanner: function () { loadMindAR(); try { fetch(TARGET_FILE); } catch (e) { } },
     signs: SIGNS
   };
